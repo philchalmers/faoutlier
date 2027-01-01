@@ -22,7 +22,7 @@
 #' @importFrom lavaan logLik
 #' @importFrom methods is
 #' @importFrom pbapply pblapply pbapply
-#' @importFrom utils flush.console tail
+#' @importFrom utils flush.console head tail
 #' @keywords package
 NULL
 

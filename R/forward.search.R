@@ -213,7 +213,7 @@ forward.search <- function(data, model, criteria = c('GOF', 'mah'),
 			if(any(criteria == 'res')){
 				stat <- c()
 				for(j in 1:length(nbaseID)){
-					tmp <- obs.resid(rbind(basedata, data[nbaseID[j], ]), model)
+					tmp <- obs.resid(rbind(basedata, data[nbaseID[j], ]), model, ...)
 					stat[j] <- tmp$std_res[nrow(basedata)+1, ] %*%
 						tmp$std_res[nrow(basedata)+1, ]
 				}
@@ -239,7 +239,7 @@ forward.search <- function(data, model, criteria = c('GOF', 'mah'),
 	    	theta <- basemodels[[i]]$coeff
 	    	vcov <- basemodels[[i]]$vcov
 	    	theta2 <- basemodels[[i+1]]$coeff
-	    	Cooksstat[i] <- (theta-theta2) %*% solve(vcov) %*% (theta-theta2)
+	    	Cooksstat[i] <- quad_form(theta-theta2, vcov)
 	    	Chat <- basemodels[[i]]$C
 	    	C <- basemodels[[i]]$S
 	    	RMR[i] <- sqrt(2*sum(((C - Chat)^2) /
@@ -257,7 +257,7 @@ forward.search <- function(data, model, criteria = c('GOF', 'mah'),
 	        tmpdat <- data[Samples[ ,i], ]
 	        samplesemMod <- try(lavaan::sem(model, data=tmpdat, ...), TRUE)
             if(is(samplesemMod, 'try-error')) return(Inf)
-            ret <- samplesemMod@Fit@test[[1]]$stat
+            ret <- lavaan_X2(samplesemMod)
 	        return(ifelse(is.na(ret), Inf, ret))
 	    }, data=data, Samples=Samples, model=model)
 	    orgbaseID <- baseID <- Samples[ ,(min(STATISTICS) == STATISTICS)]
@@ -276,7 +276,7 @@ forward.search <- function(data, model, criteria = c('GOF', 'mah'),
 	                tmpdat <- rbind(basedata, data[nbaseID[j], ])
 	                tmpmod <- try(lavaan::sem(model, data=tmpdat, ...), TRUE)
 	                if(is(tmpmod, 'try-error')) return(Inf)
-	                ret <- tmpmod@Fit@test[[1]]$stat
+	                ret <- lavaan_X2(tmpmod)
 	                return(ifelse(is.na(ret), Inf, ret))
 	            }, basedata=basedata, nbaseID=nbaseID, model=model)
 	            RANK <- RANK + rank(stat)
@@ -290,7 +290,7 @@ forward.search <- function(data, model, criteria = c('GOF', 'mah'),
 	        if(any(criteria == 'res')){
 	            stat <- c()
 	            for(j in 1:length(nbaseID)){
-	                tmp <- obs.resid(rbind(basedata, data[nbaseID[j], ]), model)
+	                tmp <- obs.resid(rbind(basedata, data[nbaseID[j], ]), model, ...)
 	                stat[j] <- tmp$std_res[nrow(basedata)+1, ] %*%
 	                    tmp$std_res[nrow(basedata)+1, ]
 	            }
@@ -311,21 +311,21 @@ forward.search <- function(data, model, criteria = c('GOF', 'mah'),
 	    basemodels[[LOOP+1]] <- lavaan::sem(model, data=data,  ...)
 	    GOFstat <- RMR <- Cooksstat <- c()
 	    for(i in 1:(length(basemodels)-1)){
-	        GOFstat[i] <- basemodels[[i]]@Fit@test[[1]]$stat
-	        theta <- basemodels[[i]]@Fit@x
+	        GOFstat[i] <- lavaan_X2(basemodels[[i]])
+	        theta <- lavaan::coef(basemodels[[i]])
 	        vcov <- lavaan::vcov(basemodels[[i]])
-	        theta2 <- basemodels[[i+1]]@Fit@x
-	        Cooksstat[i] <- (theta-theta2) %*% solve(vcov) %*% (theta-theta2)
-	        Chat <- basemodels[[i]]@Fit@Sigma.hat[[1]]
-	        C <- basemodels[[i]]@SampleStats@cov[[1]]
+	        theta2 <- lavaan::coef(basemodels[[i+1]])
+	        Cooksstat[i] <- quad_form(theta-theta2, vcov)
+	        Chat <- lavaan::lavTech(basemodels[[i]], 'implied')[[1L]]$cov
+	        C <- lavaan::lavTech(basemodels[[i]], 'sampstat')[[1L]]$cov
 	        RMR[i] <- sqrt(2*sum(((C - Chat)^2) /
 	                                 (ncol(C)*(ncol(C) + 1))))
 	    }
 	    Cooksstat <- c(NA, Cooksstat)
 	    orderentered <- c(NA, orderentered)
-	    GOFstat[i+1] <- basemodels[[i+1]]@Fit@test[[1]]$stat
-	    Chat <- basemodels[[i+1]]@Fit@Sigma.hat[[1]]
-	    C <- basemodels[[i+1]]@SampleStats@cov[[1]]
+	    GOFstat[i+1] <- lavaan_X2(basemodels[[i+1]])
+	    Chat <- lavaan::lavTech(basemodels[[i+1]], 'implied')[[1L]]$cov
+	    C <- lavaan::lavTech(basemodels[[i+1]], 'sampstat')[[1L]]$cov
 	    RMR[i+1] <- sqrt(2*sum(((C - Chat)^2) /	(ncol(C)*(ncol(C) + 1))))
 	    ret <- list(GOF=GOFstat, RMR=RMR, gCD=Cooksstat, ord=orderentered)
 	} else {
