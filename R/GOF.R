@@ -95,12 +95,28 @@ GOF <- function(data, model, M2 = TRUE, progress = TRUE, ...)
 {
     G2 <- function(mirt_mod){
         F <- mirt_mod@Data$Freq[[1L]]
-        F <- F[F != 0L]
-        N <- sum(F)
         P <- mirt_mod@Internals$Pl
+        pick <- F != 0L
+        # patterns emptied by removing their only case do not contribute
+        if(length(P) == length(F)) P <- P[pick]
+        F <- F[pick]
+        N <- sum(F)
         2 * sum(F * log(F / (N*P)))
     }
-    fM2 <- function(mirt_mod) mirt::M2(mirt_mod)$M2
+    fM2 <- function(mirt_mod){
+        ret <- mirt::M2(mirt_mod, calcNull = FALSE)
+        # statistic column is named 'X2' as of mirt 1.50, and 'M2' in earlier versions
+        ret[[if('X2' %in% names(ret)) 'X2' else 'M2']]
+    }
+    # M2() is computed from the person-level data rather than the pattern frequencies,
+    # so the case must be removed there as well
+    drop_case <- function(mirt_mod, pattern){
+        fulldata <- mirt_mod@Data$fulldata[[1L]]
+        row <- which(colSums(t(fulldata) != pattern) == 0)[1L]
+        mirt_mod@Data$data <- mirt_mod@Data$data[-row, , drop=FALSE]
+        mirt_mod@Data$fulldata[[1L]] <- fulldata[-row, , drop=FALSE]
+        mirt_mod
+    }
 
     f_numeric <- function(ind, data, model, ...){
         tmp <- factanal(data[-ind, ], model, ...)
@@ -112,12 +128,12 @@ GOF <- function(data, model, M2 = TRUE, progress = TRUE, ...)
     }
     f_lavaan <- function(ind, data, model, ...){
         tmp <- lavaan::sem(model, data=data[-ind, ], ...)
-        tmp@Fit@test[[1L]]$stat
+        lavaan_X2(tmp)
     }
     f_mirt <- function(ind, data, model, large, sv, M2, ...){
         large$Freq[[1L]][ind] <- large$Freq[[1L]][ind] - 1L
         tmp <- mirt::mirt(data=data, model=model, verbose=FALSE, large=large, pars=sv, ...)
-        ret <- if(M2) fM2(tmp)
+        ret <- if(M2) fM2(drop_case(tmp, pattern=large$tabdata[ind, ]))
             else G2(tmp)
         ret
     }
@@ -138,7 +154,7 @@ GOF <- function(data, model, M2 = TRUE, progress = TRUE, ...)
 	                  data=data, model=model, objective=objective, ...)
 	} else if(is.character(model)){
         MLmod <- lavaan::sem(model, data=data, ...)
-        MLmod <- MLmod@Fit@test[[1]]$stat
+        MLmod <- lavaan_X2(MLmod)
         LR <- myApply(index, MARGIN=1L, FUN=f_lavaan, progress=progress,
                       data=data, model=model, ...)
 	} else if(is(model, "mirt.model")){
@@ -171,12 +187,15 @@ print.GOF <- function(x, ncases = 10, digits = 5, ...)
 {
 	sorted <- x[order(abs(x), decreasing = TRUE)]
 	if(ncases %% 2 != 0) ncases <- ncases + 1
-	sorted <- c(sorted[1:(ncases/2)],
-		sorted[(length(sorted)-(ncases/2 + 1)):length(sorted)])
+	ncases <- min(ncases, length(sorted))
+	if(ncases < length(sorted))
+	    sorted <- c(head(sorted, ncases/2), tail(sorted, ncases/2))
 	ret <- matrix(sorted)
 	rownames(ret) <- names(sorted)
 	colnames(ret) <- 'GOF'
-	return(print(round(ret, digits)))
+	ret <- round(ret, digits)
+	print(ret)
+	invisible(ret)
 }
 
 #' @rdname GOF

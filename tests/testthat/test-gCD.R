@@ -65,3 +65,35 @@ test_that('gCD categorical', {
 
 })
 
+
+test_that('gCD equality constraints', {
+    rest <- '
+    F2 =~ MissNum + MxdArit + OddWrds
+    F3 =~ Boots + Gloves + Hatchts'
+    labels <- paste('F1 =~ Remndrs + a*SntComp + a*WrdMean', rest)
+    res <- gCD(holzinger, labels, progress = FALSE)
+    expect_true(all(is.finite(res$gCD)) && all(res$gCD > 0))
+
+    # a duplicated parameter must not change the distance
+    V <- crossprod(matrix(c(2, 1, 0, 1, 3, 1, 0, 1, 1), 3))
+    d <- c(.3, -.2, .5)
+    K <- rbind(diag(3), c(0, 1, 0))
+    quad_form <- faoutlier:::quad_form
+    expect_equal(quad_form(d, V), drop(t(d) %*% solve(V) %*% d))
+    expect_equal(quad_form(drop(K %*% d), K %*% V %*% t(K)), quad_form(d, V))
+})
+
+test_that('gCD print', {
+    res <- gCD(holzinger, 3, progress = FALSE)
+    rownames(res$dfbetas) <- names(res$gCD)
+    capture.output(out <- print(res, ncases = 5, DFBETAS = TRUE))
+    expect_equal(out$dfbetas, res$dfbetas[rownames(out$gCD), ])
+})
+
+test_that('gCD runs in parallel with a progress bar', {
+    serial <- gCD(holzinger, 3, progress = FALSE)
+    setCluster(2)
+    on.exit(setCluster(remove = TRUE))
+    capture.output(par <- gCD(holzinger, 3, progress = TRUE))
+    expect_equal(par$gCD, serial$gCD)
+})

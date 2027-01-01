@@ -6,7 +6,7 @@ test_that('LD run', {
     nfact <- 3
     LDresult <- LD(holzinger, nfact, progress = FALSE)
     LDresult.outlier <- LD(holzinger.outlier, nfact, progress = FALSE)
-    expect_equal(as.numeric(LDresult[1:3]), c(0.5813941, 0.4363624, 0.1987451),
+    expect_equal(as.numeric(LDresult[1:3]), c(0.3347459, 0.1466984, 0.4134264),
                  tolerance=1e-5)
     expect_is(LDresult, 'LD')
     expect_is(LDresult.outlier, 'LD')
@@ -49,4 +49,9 @@ test_that('LD categorical', {
                  tolerance=1e-5)
     expect_is(LDresult, 'LD')
     expect_is(plot(LDresult), 'trellis')
+})
+
+test_that('LD exploratory does not depend on the scale of the variables', {
+    raw <- as.data.frame(holzinger) * 3 + 50
+    expect_equal(LD(raw, 3, progress = FALSE), LD(holzinger, 3, progress = FALSE), tolerance = 1e-4)
 })

@@ -42,7 +42,8 @@ for each variable, respectively}
 }
 \description{
 Compute model predicted residuals for each variable using regression
-estimated factor scores.
+estimated factor scores. For exploratory models the variables are standardized first, so
+the residuals are in the correlation metric.
 }
 \examples{
 

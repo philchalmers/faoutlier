@@ -112,18 +112,16 @@ gCD <- function(data, model, vcov_drop = FALSE, progress = TRUE, ...)
         tmp2 <- sem::sem(model, data=data[-ind, ], objective=objective, ...)
         h2 <- tmp2$coeff
         vcovmat <- if(vcov_drop) tmp2$vcov else vcov
-        inv_vcovmat <- solve(vcovmat)
         DFBETA <- (theta - h2)/sqrt(diag(vcovmat))
-        gCD <- t(theta - h2) %*%  inv_vcovmat %*% (theta - h2)
+        gCD <- quad_form(theta - h2, vcovmat)
         list(dfbeta = DFBETA, gCD = gCD)
     }
     f_lavaan <- function(ind, data, model, theta, vcov, vcov_drop, ...){
         tmp <- lavaan::sem(model, data[-ind, ], ...)
         h2 <- lavaan::coef(tmp)
         vcovmat <- if(vcov_drop) lavaan::vcov(tmp) else vcov
-        inv_vcovmat <- solve(vcovmat)
         DFBETA <- (theta - h2)/sqrt(diag(vcovmat))
-        gCD <- t(theta - h2) %*% inv_vcovmat %*% (theta - h2)
+        gCD <- quad_form(theta - h2, vcovmat)
         list(dfbeta = DFBETA, gCD = gCD)
     }
     f_mirt <- function(ind, data, large, model, theta, sv, vcov, vcov_drop, ...){
@@ -132,9 +130,8 @@ gCD <- function(data, model, vcov_drop = FALSE, progress = TRUE, ...)
                           pars=sv, verbose=FALSE, ...)
         h2 <- mirt::extract.mirt(tmp, 'parvec')
         vcovmat <- if(vcov_drop) mirt::vcov(tmp) else vcov
-        inv_vcovmat <- solve(vcovmat)
         DFBETA <- (theta - h2)/sqrt(diag(vcovmat))
-        gCD <- t(theta - h2) %*%  inv_vcovmat %*% (theta - h2)
+        gCD <- quad_form(theta - h2, vcovmat)
         list(dfbeta = DFBETA, gCD = gCD)
     }
 
@@ -199,16 +196,17 @@ gCD <- function(data, model, vcov_drop = FALSE, progress = TRUE, ...)
 #' @export
 print.gCD <- function(x, ncases = 10, DFBETAS = FALSE, ...)
 {
-    sorted <- x$gCD[order(abs(x$gCD), decreasing = TRUE)]
-    ret <- matrix(sorted[1:ncases])
-    rownames(ret) <- names(sorted[1:ncases])
+    pick <- head(order(abs(x$gCD), decreasing = TRUE), ncases)
+    ret <- matrix(x$gCD[pick])
+    rownames(ret) <- names(x$gCD)[pick]
     colnames(ret) <- 'gCD'
 	if(DFBETAS){
-	    dfbetas <- x$dfbetas[names(x$gCD) %in% rownames(ret), ]
+	    dfbetas <- x$dfbetas[pick, , drop=FALSE]
 	    rownames(dfbetas) <- rownames(ret)
 	    ret <- list(gCD=ret, dfbetas=dfbetas)
 	}
-	return(print(ret))
+	print(ret)
+	invisible(ret)
 }
 
 #' @rdname gCD

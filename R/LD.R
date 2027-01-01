@@ -114,6 +114,7 @@ LD <- function(data, model, progress = TRUE, ...)
 	if(is.numeric(model)){
 	    if(any(is.na(data)))
 	        stop('Numeric model requires complete dataset (no NA\'s)')
+		data <- scale(data) # factanal() solutions are in the correlation metric
 		MLmod <- f_numeric(nrow(data) + 1, data=data, model=model, ...)
 		LR <- myApply(index, MARGIN=1L, FUN=f_numeric, progress=progress,
 		              data=data, model=model, ...)
@@ -156,12 +157,15 @@ print.LD <- function(x, ncases = 10, digits = 5, ...)
 {
     sorted <- x[order(abs(x), decreasing = TRUE)]
 	if(ncases %% 2 != 0) ncases <- ncases + 1
-	sorted <- c(sorted[1:(ncases/2)],
-		sorted[(length(sorted)-(ncases/2 + 1)):length(sorted)])
+	ncases <- min(ncases, length(sorted))
+	if(ncases < length(sorted))
+	    sorted <- c(head(sorted, ncases/2), tail(sorted, ncases/2))
 	ret <- matrix(sorted)
 	rownames(ret) <- names(sorted)
 	colnames(ret) <- 'LD'
-	return(print(round(ret, digits)))
+	ret <- round(ret, digits)
+	print(ret)
+	invisible(ret)
 }
 
 #' @rdname LD

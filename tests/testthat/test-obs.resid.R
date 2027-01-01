@@ -6,7 +6,7 @@ test_that('obs.resid run', {
     nfact <- 3
     ORresult <- obs.resid(holzinger, nfact)
     ORresult.outlier <- obs.resid(holzinger.outlier, nfact)
-    expect_equal(ORresult$std_res[1:3], c(-0.01285074, -0.75147106, -1.42004924),
+    expect_equal(ORresult$std_res[1:3], c(0.1793098, -0.7205698, -1.8080319),
                  tolerance = 1e-5)
     expect_is(ORresult, 'obs.resid')
     expect_is(ORresult.outlier, 'obs.resid')
@@ -37,4 +37,10 @@ test_that('obs.resid run', {
     expect_is(obs.resid2.outlier, "obs.resid")
     expect_is(plot(obs.resid2), 'trellis')
     expect_is(plot(obs.resid2.outlier), 'trellis')
+})
+
+test_that('obs.resid exploratory does not depend on the scale of the variables', {
+    raw <- as.data.frame(holzinger) * 3 + 50
+    expect_equal(unname(as.matrix(obs.resid(raw, 3)$std_res)),
+                 unname(as.matrix(obs.resid(holzinger, 3)$std_res)), tolerance = 1e-4)
 })

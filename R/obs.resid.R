@@ -1,7 +1,8 @@
 #' Model predicted residual outliers
 #'
 #' Compute model predicted residuals for each variable using regression
-#' estimated factor scores.
+#' estimated factor scores. For exploratory models the variables are standardized first, so
+#' the residuals are in the correlation metric.
 #'
 #' @aliases obs.resid
 #' @param data matrix or data.frame
@@ -84,7 +85,8 @@ obs.resid <- function(data, model, ...)
 		ret$fascores <- scores
 		Lambda <- unclass(mod$loadings)
 		Theta <- diag(mod$uniquenesses)
-		e <- data - scores %*% t(Lambda)
+		# factor scores are in the correlation metric, so the data must be too
+		e <- scale(data) - scores %*% t(Lambda)
 		VAR <- Theta %*% solve(R) %*% Theta
 		eji <- t(solve(diag(sqrt(diag(VAR)))) %*% t(scale(e, scale = FALSE)))
 		colnames(eji) <- colnames(e) <- colnames(data)
@@ -110,13 +112,13 @@ obs.resid <- function(data, model, ...)
         if(!is.null(dots$ordered))
             stop('observed residuals only defined for continuous data')
         mod <- lavaan::sem(model, data=data, ...)
-        C <- mod@SampleStats@cov[[1L]]
+        C <- lavaan::lavTech(mod, 'sampstat')[[1L]]$cov
+        est <- lavaan::lavTech(mod, 'est')
         scores <- lavaan::predict(mod)
         ret$fascores <- scores
-        Lambda <- mod@Model@GLIST$lambda
-        Theta <- mod@Model@GLIST$theta
-        Psi <- mod@Model@GLIST$psi
-        dat <- data[,mod@Data@ov.names[[1L]]]
+        Lambda <- est$lambda
+        Theta <- est$theta
+        dat <- data[,lavaan::lavNames(mod, 'ov')]
         e <- dat - scores %*% t(Lambda)
         VAR <- Theta %*% solve(C) %*% Theta
         eji <- t(solve(diag(sqrt(diag(VAR)))) %*% t(scale(e, scale = FALSE)))
