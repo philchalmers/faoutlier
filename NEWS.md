@@ -1,5 +1,13 @@
 # Changes in version 0.7.8
 
+- new function `modelMD()` for the residual and leverage distances of Yuan and Hayashi (2010), which separate
+  cases that do not follow the model from those that are only extreme on the latent variables
+
+- new function `LI()` for local influence with case-weight perturbations (Cook, 1986; Kwan & Fung, 1998). This only
+  requires fitting the model once, and can reveal groups of jointly influential cases
+
+- new function `indCHI()` for the influence of each case on the comparison of two models (Sterba & Pek, 2012)
+
 - `gCD()` and the gCD values in `forward.search()` are now on the intended scale for exploratory models.
   The sample size was missing from the information matrix, so gCD was too small by a factor of N/2 and the
   DFBETAS by sqrt(N/2). The ranking of cases in `gCD()` with the default arguments is unchanged
