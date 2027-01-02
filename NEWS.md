@@ -1,5 +1,11 @@
 # Changes in version 0.7.8
 
+- `LD()` now uses the same definition for every type of model: twice the difference between the
+  complete-sample log-likelihoods at the estimates with and without the case. Previously only exploratory
+  models did so; lavaan and mirt models used the log-likelihood of the reduced data, and sem models the
+  change in the model chi-square. Values for these models are now non-negative and are not comparable to
+  earlier versions. lavaan estimators without a likelihood now give an error
+
 - `GOF()` with mirt models and `M2 = TRUE` (the default) now removes the case from the data used by
   `mirt::M2()`. Previously only the parameter estimates changed, so the distances were incorrect
 

@@ -51,11 +51,16 @@ mirt package}
 \item{absolute}{logical; use absolute values instead of deviations?}
 }
 \description{
-Compute likelihood distances between models when removing the \eqn{i_{th}} case. If there are no
-missing data then the \code{\link{GOF}} will often provide equivalent results. If mirt is used,
+Compute likelihood distances between models when removing the \eqn{i_{th}} case. If mirt is used,
 then the values will be associated with the unique response patterns instead.
 }
 \details{
+The distance for case \eqn{i} is \eqn{2[L(\hat{\theta}) - L(\hat{\theta}_{(i)})]}, where
+\eqn{\hat{\theta}} and \eqn{\hat{\theta}_{(i)}} are the estimates with and without the case, and
+both log-likelihoods \eqn{L} are evaluated with the complete sample. Values are therefore
+non-negative (up to the convergence tolerance), and larger values indicate more influential cases.
+Estimators without a likelihood (e.g., for ordered variables in lavaan) are not supported.
+
 Note that \code{LD} is not limited to confirmatory factor analysis and
 can apply to nearly any model being studied
 where detection of influential observations is important.

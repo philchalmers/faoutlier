@@ -1,8 +1,13 @@
 #' Likelihood Distance
 #'
-#' Compute likelihood distances between models when removing the \eqn{i_{th}} case. If there are no
-#' missing data then the \code{\link{GOF}} will often provide equivalent results. If mirt is used,
+#' Compute likelihood distances between models when removing the \eqn{i_{th}} case. If mirt is used,
 #' then the values will be associated with the unique response patterns instead.
+#'
+#' The distance for case \eqn{i} is \eqn{2[L(\hat{\theta}) - L(\hat{\theta}_{(i)})]}, where
+#' \eqn{\hat{\theta}} and \eqn{\hat{\theta}_{(i)}} are the estimates with and without the case, and
+#' both log-likelihoods \eqn{L} are evaluated with the complete sample. Values are therefore
+#' non-negative (up to the convergence tolerance), and larger values indicate more influential cases.
+#' Estimators without a likelihood (e.g., for ordered variables in lavaan) are not supported.
 #'
 #' Note that \code{LD} is not limited to confirmatory factor analysis and
 #' can apply to nearly any model being studied
@@ -97,16 +102,34 @@ LD <- function(data, model, progress = TRUE, ...)
         Sigma <- res$loadings %*% t(res$loadings) + diag(res$uniquenesses)
         sum(dmvnorm(data, sigma=Sigma, log=TRUE))
     }
+    # the remaining functions fit the model without the case, and return the log-likelihood
+    # of the complete sample at those estimates
     f_sem <- function(ind, data, model, ...){
-        logLik(sem::sem(model, data=data[-ind, ], ...))
+        par <- sem::sem(model, data=data[-ind, ], ...)$coeff
+        evaluate <- function(objective, model.description, ...){
+            val <- objective(gradient=FALSE)$objective(par, model.description)
+            list(par=par, criterion=as.numeric(val), iterations=NA, convergence=TRUE)
+        }
+        refit <- function(..., optimizer, robust)
+            sem::sem(model, data=data, optimizer=evaluate, robust=FALSE, ...)
+        as.numeric(logLik(refit(...)))
     }
-    f_lavaan <- function(ind, data, model, ...){
-        lavaan::logLik(lavaan::sem(model, data=data[-ind, ], ...))
+    f_lavaan <- function(ind, data, model, partable, ...){
+        sub <- lavaan::parTable(lavaan::sem(model, data=data[-ind, ], ...))
+        free <- partable$free > 0L
+        partable$est[free] <- partable$start[free] <- sub$est[free]
+        refit <- function(..., se, baseline, optim.method)
+            lavaan::sem(partable, data=data, se='none', baseline=FALSE, optim.method='none', ...)
+        as.numeric(lavaan::logLik(refit(...)))
     }
     f_mirt <- function(ind, data, model, large, sv, ...){
-        large$Freq[[1L]][ind] <- large$Freq[[1L]][ind] - 1L
-        tmp <- mirt::mirt(data=data, model=model, verbose=FALSE, large=large, pars=sv, ...)
-        mirt::extract.mirt(tmp, 'logLik')
+        sublarge <- large
+        sublarge$Freq[[1L]][ind] <- sublarge$Freq[[1L]][ind] - 1L
+        tmp <- mirt::mirt(data=data, model=model, verbose=FALSE, large=sublarge, pars=sv, ...)
+        sv <- mirt::mod2values(tmp)
+        refit <- function(..., TOL, SE)
+            mirt::mirt(data=data, model=model, verbose=FALSE, large=large, pars=sv, TOL=NaN, ...)
+        mirt::extract.mirt(refit(...), 'logLik')
     }
 
 	rownames(data) <- 1:nrow(data)
@@ -120,14 +143,16 @@ LD <- function(data, model, progress = TRUE, ...)
 		              data=data, model=model, ...)
 	} else if(is(model, "semmod")){
 	    MLmod <- sem::sem(model, data=data, ...)
-        MLmod <- logLik(MLmod)
+        MLmod <- as.numeric(logLik(MLmod))
 	    LR <- myApply(index, MARGIN=1L, FUN=f_sem, progress=progress,
 	                  data=data, model=model, ...)
 	} else if(is.character(model)){
-        MLmod <- lavaan::sem(model, data=data, ...)
-        MLmod <- lavaan::logLik(MLmod)
+        MLmod_full <- lavaan::sem(model, data=data, ...)
+        MLmod <- as.numeric(lavaan::logLik(MLmod_full))
+        if(is.na(MLmod))
+            stop('The log-likelihood is not available for this lavaan estimator')
         LR <- myApply(index, MARGIN=1L, FUN=f_lavaan, progress=progress,
-                      data=data, model=model, ...)
+                      data=data, model=model, partable=lavaan::parTable(MLmod_full), ...)
 	} else if(is(model, "mirt.model")){
         large <- MLmod_full <- mirt::mirt(data=data, model=model, large = 'return')
         index <- matrix(1L:length(large$Freq[[1L]]))
