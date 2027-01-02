@@ -25,7 +25,9 @@ gCD(data, model, vcov_drop = FALSE, progress = TRUE, ...)
 \item{model}{if a single numeric number declares number of factors to extract in
 exploratory factor analysis (requires complete dataset, i.e., no missing).
 If \code{class(model)} is a sem (semmod), or lavaan (character),
-then a confirmatory approach is performed instead}
+then a confirmatory approach is performed instead. With incomplete data, sem models are fitted
+to the complete rows unless the model contains intercepts and the full-information arguments of
+\code{sem::sem()} are supplied (\code{na.action = na.pass, raw = TRUE, fixed.x = 'Intercept'})}
 
 \item{vcov_drop}{logical; should the variance-covariance matrix of the parameter
 estimates be based on the unique \code{data[-i, ]} models

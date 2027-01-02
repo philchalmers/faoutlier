@@ -5,7 +5,7 @@
 \alias{holzinger}
 \title{Description of holzinger data}
 \description{
-A sample of 100 simulated cases from the infamous Holzinger dataset
+A sample of 101 simulated cases from the infamous Holzinger dataset
 using 9 variables.
 }
 \references{

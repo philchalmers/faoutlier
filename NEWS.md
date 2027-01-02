@@ -1,5 +1,27 @@
 # Changes in version 0.7.8
 
+- `gCD()` and the gCD values in `forward.search()` are now on the intended scale for exploratory models.
+  The sample size was missing from the information matrix, so gCD was too small by a factor of N/2 and the
+  DFBETAS by sqrt(N/2). The ranking of cases in `gCD()` with the default arguments is unchanged
+
+- the `RMR` in `forward.search()` no longer counts each covariance residual twice
+
+- `GOF()`, `LD()` and `gCD()` for sem models with incomplete data: full-information estimation is now
+  available for models with intercepts (see the `model` argument), and otherwise a warning is given that only
+  complete rows are used
+
+- `obs.resid()` supports lavaan models with observed predictors, ignores variables that are not in a sem
+  model, and its default `print()` output is now displayed
+
+- the QQ-plot for `robustMD()` uses chi-square rather than normal quantiles
+
+- `setCluster()` passes `...` to `parallel::makeCluster()`
+
+- lavaan and sem models are refitted without statistics that are not used (standard errors, baseline and
+  robust tests), and lavaan models start from the original estimates
+
+- results are labelled with the row names of the data, or the response pattern number for mirt models
+
 - `LD()` now uses the same definition for every type of model: twice the difference between the
   complete-sample log-likelihoods at the estimates with and without the case. Previously only exploratory
   models did so; lavaan and mirt models used the log-likelihood of the reduced data, and sem models the

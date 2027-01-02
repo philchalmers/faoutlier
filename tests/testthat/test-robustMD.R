@@ -9,3 +9,11 @@ test_that('robustMD run', {
     expect_is(plot(output), 'trellis')
     expect_is(plot(output, type = 'qqplot'), 'trellis')
 })
+
+test_that('robustMD QQ plot uses chi-square quantiles', {
+    set.seed(1)
+    res <- robustMD(holzinger)
+    expect_gt(plot(res, type = 'qqplot')$x.limits[1], 0)
+    capture.output(out <- print(res, ncases = 500))
+    expect_equal(nrow(out), nrow(holzinger))
+})

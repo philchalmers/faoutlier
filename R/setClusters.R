@@ -54,7 +54,7 @@ setCluster <- function(spec, ..., remove = FALSE){
         message('CLUSTER() has already been defined')
         return(invisible())
     }
-    .faoutlierClusterEnv$CLUSTER <- parallel::makeCluster(spec)
+    .faoutlierClusterEnv$CLUSTER <- parallel::makeCluster(spec, ...)
     .faoutlierClusterEnv$ncores <- length(.faoutlierClusterEnv$CLUSTER)
     parSapply(.faoutlierClusterEnv$CLUSTER, 1L:.faoutlierClusterEnv$ncores*2L,
               function(x) invisible())

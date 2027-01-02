@@ -10,9 +10,9 @@ test_that('gCD run', {
     expect_is(plot(gCDresult), 'trellis')
     expect_is(gCDresult.outlier, 'gCD')
     expect_is(plot(gCDresult.outlier), 'trellis')
-    expect_equal(as.numeric(gCDresult$gCD[1:3]), c(0.0020993686, 0.0008613305, 0.0013162123), tolerance=1e-5)
+    expect_equal(as.numeric(gCDresult$gCD[1:3]), c(0.0020993686, 0.0008613305, 0.0013162123) * 100/2, tolerance=1e-5)
     gCDresult <- gCD(holzinger, nfact, progress = FALSE)
-    expect_equal(as.numeric(gCDresult$gCD[1:3]), c(0.0022232819, 0.0008943396, 0.0012875196), tolerance=1e-5)
+    expect_equal(as.numeric(gCDresult$gCD[1:3]), c(0.0022232819, 0.0008943396, 0.0012875196) * 101/2, tolerance=1e-5)
 
     #-------------------------------------------------------------------
     suppressMessages(model <- sem::specifyModel(file='sem-model/sem-model.txt', quiet=TRUE))
@@ -96,4 +96,24 @@ test_that('gCD runs in parallel with a progress bar', {
     on.exit(setCluster(remove = TRUE))
     capture.output(par <- gCD(holzinger, 3, progress = TRUE))
     expect_equal(par$gCD, serial$gCD)
+})
+
+test_that('gCD exploratory standard errors agree with simulation', {
+    set.seed(1)
+    L <- cbind(rep(c(.8, 0), each = 4), rep(c(0, .7), each = 4))
+    S <- tcrossprod(L)
+    diag(S) <- 1
+    N <- 300
+    psi <- replicate(300, faoutlier:::mlfact(cor(mvtnorm::rmvnorm(N, sigma = S)), 2)$par)
+    dat <- as.data.frame(mvtnorm::rmvnorm(N, sigma = S))
+    res <- gCD(dat, 2, progress = FALSE)
+    # DFBETAS = (theta - theta_i) / SE
+    full <- faoutlier:::mlfact(cor(dat), 2)$par
+    SE <- (full - faoutlier:::mlfact(cor(dat[-1, ]), 2)$par) / res$dfbetas[1, ]
+    expect_equal(mean(SE / apply(psi, 1, sd)), 1, tolerance = .2)
+})
+
+test_that('gCD labels cases', {
+    expect_equal(names(gCD(unname(as.matrix(holzinger)), 3, progress = FALSE)$gCD),
+                 as.character(seq_len(nrow(holzinger))))
 })

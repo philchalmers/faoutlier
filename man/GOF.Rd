@@ -28,7 +28,9 @@ exploratory factor analysis (requires complete dataset, i.e., no missing).
 If \code{class(model)} is a sem (semmod), or lavaan (character),
 then a confirmatory approach is performed instead. Finally, if the model is defined with
 \code{mirt::mirt.model()} then distances will be computed for categorical data with the
-mirt package}
+mirt package. With incomplete data, sem models are fitted to the complete rows unless the model
+contains intercepts and the full-information arguments of \code{sem::sem()} are supplied
+(\code{na.action = na.pass, raw = TRUE, fixed.x = 'Intercept'})}
 
 \item{M2}{logical; use the M2 statistic for when using mirt objects instead of G2?}
 

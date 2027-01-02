@@ -92,6 +92,7 @@
 forward.search <- function(data, model, criteria = c('GOF', 'mah'),
 	n.subsets = 1000, p.base= .4, print.messages = TRUE, ...)
 {
+    criteria <- match.arg(criteria, c('GOF', 'mah', 'res'), several.ok = TRUE)
     if(any(is.na(data)))
         stop('All routines require complete datasets (no NA\'s) so that the search
              gives meaningful results.')
@@ -106,7 +107,7 @@ forward.search <- function(data, model, criteria = c('GOF', 'mah'),
             if(is(ret, 'try-error')) ret <- Inf
 		    return(ret)
 		}, data=data, Samples=Samples, model=model)
-		orgbaseID <- baseID <- Samples[ ,(min(STATISTICS) == STATISTICS)]
+		orgbaseID <- baseID <- base_set(STATISTICS, Samples)
 		nbaseID <- setdiff(ID, baseID)
 		basedata <- data[baseID, ]
 		basemodels <- list()
@@ -159,21 +160,19 @@ forward.search <- function(data, model, criteria = c('GOF', 'mah'),
 		for(i in 1:(length(basemodels)-1)){
 			GOFstat[i] <- basemodels[[i]]$value * (length(orgbaseID) + i - 1)
 			theta <- basemodels[[i]]$par
-			hess <- basemodels[[i]]$hessian
+			hess <- basemodels[[i]]$hessian * basemodels[[i]]$N/2
 			theta2 <- basemodels[[i+1]]$par
 			Cooksstat[i] <- (theta-theta2) %*% hess %*% (theta-theta2)
 			Rhat <- basemodels[[i]]$loadings %*% t(basemodels[[i]]$loadings)
 			diag(Rhat) <- 1
-			RMR[i] <- sqrt(2*sum(((basemodels[[i]]$R - Rhat)^2) /
-				(ncol(Rhat)*(ncol(Rhat) + 1))))
+			RMR[i] <- rmr(basemodels[[i]]$R, Rhat)
 		}
 		Cooksstat <- c(NA, Cooksstat)
 		orderentered <- c(NA, orderentered)
 		GOFstat[i+1] <- basemodels[[i+1]]$value * N
 		Rhat <- basemodels[[i+1]]$loadings %*% t(basemodels[[i+1]]$loadings)
 		diag(Rhat) <- 1
-		RMR[i+1] <- sqrt(2*sum(((basemodels[[i+1]]$R - Rhat)^2) /
-			(ncol(Rhat)*(ncol(Rhat) + 1))))
+		RMR[i+1] <- rmr(basemodels[[i+1]]$R, Rhat)
 		ret <- list(GOF=GOFstat, RMR=RMR, gCD=Cooksstat, ord=orderentered)
 	} else if(is(model, "semmod")){
 	    STATISTICS <- myApply(matrix(1:n.subsets), 1, function(i, data, Samples, model){
@@ -183,10 +182,8 @@ forward.search <- function(data, model, criteria = c('GOF', 'mah'),
             ret <- samplesemMod$criterion * (samplesemMod$N - 1)
             return(ifelse(ret < 0, Inf, ret))
 	    }, data=data, Samples=Samples, model=model)
-        orgbaseID <- baseID <- Samples[ ,(min(STATISTICS) == STATISTICS)]
+        orgbaseID <- baseID <- base_set(STATISTICS, Samples)
 	    nbaseID <- setdiff(ID, baseID)
-	    if(length(nbaseID) == 0)
-	        stop('No unique starting subset located based-on goodness of fit')
 	    basedata <- data[baseID, ]
 	    stat <- c()
 	    basemodels <- list()
@@ -242,39 +239,38 @@ forward.search <- function(data, model, criteria = c('GOF', 'mah'),
 	    	Cooksstat[i] <- quad_form(theta-theta2, vcov)
 	    	Chat <- basemodels[[i]]$C
 	    	C <- basemodels[[i]]$S
-	    	RMR[i] <- sqrt(2*sum(((C - Chat)^2) /
-	    		(ncol(C)*(ncol(C) + 1))))
+	    	RMR[i] <- rmr(C, Chat)
 	    }
 	    Cooksstat <- c(NA, Cooksstat)
 	    orderentered <- c(NA, orderentered)
 	    GOFstat[i+1] <- basemodels[[i+1]]$criterion * (basemodels[[i+1]]$N - 1)
 	    Chat <- basemodels[[i+1]]$C
 	    C <- basemodels[[i+1]]$S
-	    RMR[i+1] <- sqrt(2*sum(((C - Chat)^2) /	(ncol(C)*(ncol(C) + 1))))
+	    RMR[i+1] <- rmr(C, Chat)
 	    ret <- list(GOF=GOFstat, RMR=RMR, gCD=Cooksstat, ord=orderentered)
 	} else if(is.character(model)){
+	    partable <- lavaan_table(lavaan::sem(model, data=data, ...))
 	    STATISTICS <- myApply(matrix(1:n.subsets), 1, function(i, data, Samples, model){
 	        tmpdat <- data[Samples[ ,i], ]
-	        samplesemMod <- try(lavaan::sem(model, data=tmpdat, ...), TRUE)
+	        samplesemMod <- try(lavaan_refit(model, partable, data=tmpdat, ...), TRUE)
             if(is(samplesemMod, 'try-error')) return(Inf)
             ret <- lavaan_X2(samplesemMod)
 	        return(ifelse(is.na(ret), Inf, ret))
 	    }, data=data, Samples=Samples, model=model)
-	    orgbaseID <- baseID <- Samples[ ,(min(STATISTICS) == STATISTICS)]
+	    orgbaseID <- baseID <- base_set(STATISTICS, Samples)
 	    nbaseID <- setdiff(ID, baseID)
-	    if(length(nbaseID) == 0)
-	        stop('No unique starting subset located based-on goodness of fit')
 	    basedata <- data[baseID, ]
 	    basemodels <- list()
 	    orderentered <- c()
 	    for (LOOP in 1:length(nbaseID)){
 	        basemodels[[LOOP]] <- lavaan::sem(model, data=basedata, ...)
+	        partable <- lavaan_table(basemodels[[LOOP]])
 	        stat <- c()
 	        RANK <- rep(0, length(nbaseID))
 	        if(any(criteria == 'GOF')){
 	            stat <- myApply(matrix(1:length(nbaseID)), 1, function(j, basedata, nbaseID, model){
 	                tmpdat <- rbind(basedata, data[nbaseID[j], ])
-	                tmpmod <- try(lavaan::sem(model, data=tmpdat, ...), TRUE)
+	                tmpmod <- try(lavaan_refit(model, partable, data=tmpdat, ...), TRUE)
 	                if(is(tmpmod, 'try-error')) return(Inf)
 	                ret <- lavaan_X2(tmpmod)
 	                return(ifelse(is.na(ret), Inf, ret))
@@ -318,15 +314,14 @@ forward.search <- function(data, model, criteria = c('GOF', 'mah'),
 	        Cooksstat[i] <- quad_form(theta-theta2, vcov)
 	        Chat <- lavaan::lavTech(basemodels[[i]], 'implied')[[1L]]$cov
 	        C <- lavaan::lavTech(basemodels[[i]], 'sampstat')[[1L]]$cov
-	        RMR[i] <- sqrt(2*sum(((C - Chat)^2) /
-	                                 (ncol(C)*(ncol(C) + 1))))
+	        RMR[i] <- rmr(C, Chat)
 	    }
 	    Cooksstat <- c(NA, Cooksstat)
 	    orderentered <- c(NA, orderentered)
 	    GOFstat[i+1] <- lavaan_X2(basemodels[[i+1]])
 	    Chat <- lavaan::lavTech(basemodels[[i+1]], 'implied')[[1L]]$cov
 	    C <- lavaan::lavTech(basemodels[[i+1]], 'sampstat')[[1L]]$cov
-	    RMR[i+1] <- sqrt(2*sum(((C - Chat)^2) /	(ncol(C)*(ncol(C) + 1))))
+	    RMR[i+1] <- rmr(C, Chat)
 	    ret <- list(GOF=GOFstat, RMR=RMR, gCD=Cooksstat, ord=orderentered)
 	} else {
 	    stop('model class not supported')
@@ -361,7 +356,7 @@ print.forward.search <- function(x, ncases = 10, stat = 'GOF', ...)
 #' @param ylab the y label of the plot
 #' @export
 plot.forward.search <- function(x, y = NULL, stat = 'GOF', main = 'Forward Search',
-	type = c('p','h'), ylab = 'obs.resid', ...)
+	type = c('p','h'), ylab = stat, ...)
 {
 	id <- x$ord
 	Input <- 1:length(id)
@@ -369,7 +364,7 @@ plot.forward.search <- function(x, y = NULL, stat = 'GOF', main = 'Forward Searc
 	if(stat == 'RMR') stat2 <- x$RMR
 	if(stat == 'gCD') stat2 <- x$gCD
 	dat <- data.frame(stat2,Input,id)
-	ret <- lattice::xyplot(stat2~Input, dat, type=type, main=main, ylab=stat,
+	ret <- lattice::xyplot(stat2~Input, dat, type=type, main=main, ylab=ylab,
 		xlab='Input Step', ...)
 	return(ret)
 }

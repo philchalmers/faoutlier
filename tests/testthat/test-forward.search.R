@@ -30,3 +30,17 @@ test_that('forward.search run', {
                  c(29.22207, 111.39844), tolerance = 1e-5)
 
 })
+
+test_that('forward.search statistics', {
+    set.seed(1)
+    dat <- as.data.frame(holzinger)[1:30, ]
+    model <- 'F1 =~  Remndrs + SntComp + WrdMean
+    F2 =~ MissNum + MxdArit + OddWrds'
+    res <- forward.search(dat, model, n.subsets = 5, p.base = .95, print.messages = FALSE)
+    mod <- lavaan::sem(model, dat)
+    expect_equal(tail(res$RMR, 1), as.numeric(lavaan::fitMeasures(mod, 'rmr')), tolerance = 1e-5)
+    expect_equal(tail(res$GOF, 1), as.numeric(lavaan::fitMeasures(mod, 'chisq')), tolerance = 1e-5)
+    expect_equal(plot(res, ylab = 'X')$ylab, 'X')
+    expect_error(forward.search(dat[,1:4], 3, n.subsets = 5, print.messages = FALSE), 'No unique')
+    expect_error(forward.search(dat, model, criteria = 'typo'))
+})

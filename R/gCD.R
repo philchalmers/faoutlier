@@ -13,7 +13,9 @@
 #' @param model if a single numeric number declares number of factors to extract in
 #'   exploratory factor analysis (requires complete dataset, i.e., no missing).
 #'   If \code{class(model)} is a sem (semmod), or lavaan (character),
-#'   then a confirmatory approach is performed instead
+#'   then a confirmatory approach is performed instead. With incomplete data, sem models are fitted
+#'   to the complete rows unless the model contains intercepts and the full-information arguments of
+#'   \code{sem::sem()} are supplied (\code{na.action = na.pass, raw = TRUE, fixed.x = 'Intercept'})
 #' @param vcov_drop logical; should the variance-covariance matrix of the parameter
 #'   estimates be based on the unique \code{data[-i, ]} models
 #'   (Pek and MacCallum, 2011) or original \code{data}?
@@ -98,26 +100,28 @@
 #' }
 gCD <- function(data, model, vcov_drop = FALSE, progress = TRUE, ...)
 {
-    f_numeric <- function(ind, data, model, theta, inv_vcov, vcov_drop){
+    f_numeric <- function(ind, data, model, theta, vcov, inv_vcov, vcov_drop){
         tmp1 <- cor(data[-ind,])
         tmp2 <- mlfact(tmp1, model)
         h2 <- tmp2$par
-        inv_vcovmat <- if(vcov_drop) tmp2$hessian else inv_vcov
-        vcovmat <- solve(inv_vcovmat)
+        # mlfact() minimizes -2/N times the log-likelihood
+        inv_vcovmat <- if(vcov_drop) tmp2$hessian * (nrow(data) - 1)/2 else inv_vcov
+        vcovmat <- if(vcov_drop) solve(inv_vcovmat) else vcov
         DFBETA <- (theta - h2)/sqrt(diag(vcovmat))
-        gCD <- t(theta - h2) %*%  inv_vcovmat %*% (theta - h2)
+        gCD <- drop(t(theta - h2) %*% inv_vcovmat %*% (theta - h2))
         list(dfbeta = DFBETA, gCD = gCD)
     }
-    f_sem <- function(ind, data, model, objective, theta, vcov, vcov_drop, ...){
-        tmp2 <- sem::sem(model, data=data[-ind, ], objective=objective, ...)
+    f_sem <- function(ind, data, model, fiml, theta, vcov, vcov_drop, ...){
+        tmp2 <- sem_fit(model, data[-ind, ], fiml, ...)
         h2 <- tmp2$coeff
         vcovmat <- if(vcov_drop) tmp2$vcov else vcov
         DFBETA <- (theta - h2)/sqrt(diag(vcovmat))
         gCD <- quad_form(theta - h2, vcovmat)
         list(dfbeta = DFBETA, gCD = gCD)
     }
-    f_lavaan <- function(ind, data, model, theta, vcov, vcov_drop, ...){
-        tmp <- lavaan::sem(model, data[-ind, ], ...)
+    f_lavaan <- function(ind, data, model, partable, theta, vcov, vcov_drop, ...){
+        tmp <- if(vcov_drop) lavaan::sem(model, data[-ind, ], ...)
+            else lavaan_refit(model, partable, data=data[-ind, ], ...)
         h2 <- lavaan::coef(tmp)
         vcovmat <- if(vcov_drop) lavaan::vcov(tmp) else vcov
         DFBETA <- (theta - h2)/sqrt(diag(vcovmat))
@@ -136,25 +140,31 @@ gCD <- function(data, model, vcov_drop = FALSE, progress = TRUE, ...)
     }
 
 	N <- nrow(data)
+	ids <- case_names(data)
     index <- as.list(1:N)
-    inv_vcov <- NULL
+    vcov <- inv_vcov <- NULL
 	if(is.numeric(model)){
 	    if(any(is.na(data)))
 	        stop('Numeric model requires complete dataset (no NA\'s)')
 		mod <- mlfact(cor(data), model)
 		theta <- mod$par
-		if(!vcov_drop) inv_vcov <- mod$hessian
+		if(!vcov_drop){
+		    inv_vcov <- mod$hessian * N/2
+		    vcov <- solve(inv_vcov)
+		}
 		tmp <- myLapply(index, FUN=f_numeric, progress=progress,
 		                theta=theta, model=model, data=data,
-		                inv_vcov=inv_vcov, vcov_drop=vcov_drop)
+		                vcov=vcov, inv_vcov=inv_vcov, vcov_drop=vcov_drop)
 	} else if(is(model, "semmod")){
-	    objective <- if(any(is.na(data))) sem::objectiveFIML else sem::objectiveML
-	    mod <- sem::sem(model, data=data, objective=objective, ...)
+	    setup <- sem_setup(data, ...)
+	    data <- data[setup$keep, , drop=FALSE]
+	    index <- as.list(seq_len(nrow(data)))
+	    mod <- sem_fit(model, data, setup$fiml, ...)
 	    theta <- mod$coeff
 	    if(!vcov_drop) vcov <- mod$vcov
 	    tmp <- myLapply(index, FUN=f_sem, progress=progress,
 	                    theta=theta, model=model, data=data,
-                        objective=objective, vcov=vcov,
+                        fiml=setup$fiml, vcov=vcov,
 	                    vcov_drop=vcov_drop, ...)
 	} else if(is.character(model)){
 	    mod <- lavaan::sem(model, data=data, ...)
@@ -162,6 +172,7 @@ gCD <- function(data, model, vcov_drop = FALSE, progress = TRUE, ...)
 	    if(!vcov_drop) vcov <- lavaan::vcov(mod)
         tmp <- myLapply(index, FUN=f_lavaan, progress=progress,
                         theta=theta, model=model, data=data, vcov=vcov,
+                        partable=lavaan_table(mod),
                         vcov_drop=vcov_drop, ...)
 	} else if(is(model, "mirt.model")){
 	    large <- mirt::mirt(data=data, model=model, large = 'return')
@@ -181,8 +192,16 @@ gCD <- function(data, model, vcov_drop = FALSE, progress = TRUE, ...)
     gCD <- do.call(c, gCD)
     dfbetas <- lapply(tmp, function(x) x$dfbeta)
     dfbetas <- do.call(rbind, dfbetas)
-    if(!is(model, "mirt.model"))
-        names(gCD) <- rownames(data)
+    if(is(model, "semmod") && !all(setup$keep)){
+        # rows not used in the model have no influence
+        full <- rep(0, length(ids))
+        full[setup$keep] <- gCD
+        fulldf <- matrix(0, length(ids), ncol(dfbetas), dimnames=list(NULL, colnames(dfbetas)))
+        fulldf[setup$keep, ] <- dfbetas
+        gCD <- full
+        dfbetas <- fulldf
+    }
+    names(gCD) <- if(is(model, "mirt.model")) seq_along(gCD) else ids
     ret <- list(dfbetas = dfbetas, gCD = gCD)
 	class(ret) <- 'gCD'
 	ret

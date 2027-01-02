@@ -24,7 +24,7 @@ forward.search(
   stat = "GOF",
   main = "Forward Search",
   type = c("p", "h"),
-  ylab = "obs.resid",
+  ylab = stat,
   ...
 )
 }

@@ -14,7 +14,9 @@
 #'   If \code{class(model)} is a sem (semmod), or lavaan (character),
 #'   then a confirmatory approach is performed instead. Finally, if the model is defined with
 #'   \code{mirt::mirt.model()} then distances will be computed for categorical data with the
-#'   mirt package
+#'   mirt package. With incomplete data, sem models are fitted to the complete rows unless the model
+#'   contains intercepts and the full-information arguments of \code{sem::sem()} are supplied
+#'   (\code{na.action = na.pass, raw = TRUE, fixed.x = 'Intercept'})
 #' @param M2 logical; use the M2 statistic for when using mirt objects instead of G2?
 #' @param progress logical; display the progress of the computations in the console?
 #' @author Phil Chalmers \email{rphilip.chalmers@@gmail.com}
@@ -122,12 +124,11 @@ GOF <- function(data, model, M2 = TRUE, progress = TRUE, ...)
         tmp <- factanal(data[-ind, ], model, ...)
         tmp$STATISTIC
     }
-    f_sem <- function(ind, data, model, objective, ...){
-        tmp <- sem::sem(model, data=data[-ind, ], objective=objective, ...)
-        tmp$criterion * (tmp$N - 1)
+    f_sem <- function(ind, data, model, fiml, ...){
+        as.numeric(stats::deviance(sem_fit(model, data[-ind, ], fiml, ...)))
     }
-    f_lavaan <- function(ind, data, model, ...){
-        tmp <- lavaan::sem(model, data=data[-ind, ], ...)
+    f_lavaan <- function(ind, data, model, partable, ...){
+        tmp <- lavaan_refit(model, partable, data=data[-ind, ], ...)
         lavaan_X2(tmp)
     }
     f_mirt <- function(ind, data, model, large, sv, M2, ...){
@@ -138,7 +139,7 @@ GOF <- function(data, model, M2 = TRUE, progress = TRUE, ...)
         ret
     }
 
-	rownames(data) <- 1:nrow(data)
+	ids <- case_names(data)
     index <- matrix(1L:nrow(data))
 	if(is.numeric(model)){
 	    if(any(is.na(data)))
@@ -147,16 +148,18 @@ GOF <- function(data, model, M2 = TRUE, progress = TRUE, ...)
 		LR <- myApply(index, MARGIN=1L, FUN=f_numeric, progress=progress,
 		              data=data, model=model, ...)
 	} else if(is(model, "semmod")){
-        objective <- if(any(is.na(data))) sem::objectiveFIML else sem::objectiveML
-	    MLmod <- sem::sem(model, data=data, objective=objective, ...)
-        MLmod <- MLmod$criterion * (MLmod$N - 1)
-	    LR <- myApply(index, MARGIN=1L, FUN=f_sem, progress=progress,
-	                  data=data, model=model, objective=objective, ...)
+        setup <- sem_setup(data, ...)
+	    LR <- rep(NA_real_, nrow(data))
+	    data <- data[setup$keep, , drop=FALSE]
+	    MLmod <- as.numeric(stats::deviance(sem_fit(model, data, setup$fiml, ...)))
+	    LR[setup$keep] <- myApply(matrix(seq_len(nrow(data))), MARGIN=1L, FUN=f_sem, progress=progress,
+	                              data=data, model=model, fiml=setup$fiml, ...)
+	    LR[!setup$keep] <- MLmod # not used in the model
 	} else if(is.character(model)){
-        MLmod <- lavaan::sem(model, data=data, ...)
-        MLmod <- lavaan_X2(MLmod)
+        MLmod_full <- lavaan::sem(model, data=data, ...)
+        MLmod <- lavaan_X2(MLmod_full)
         LR <- myApply(index, MARGIN=1L, FUN=f_lavaan, progress=progress,
-                      data=data, model=model, ...)
+                      data=data, model=model, partable=lavaan_table(MLmod_full), ...)
 	} else if(is(model, "mirt.model")){
         large <- MLmod_full <- mirt::mirt(data=data, model=model, large = 'return')
         index <- matrix(1L:length(large$Freq[[1L]]))
@@ -171,8 +174,7 @@ GOF <- function(data, model, M2 = TRUE, progress = TRUE, ...)
         stop('model class not supported')
     }
 	deltaX2 <- LR - MLmod
-	if(!is(model, "mirt.model"))
-	    names(deltaX2) <- rownames(data)
+	names(deltaX2) <- if(is(model, "mirt.model")) seq_along(deltaX2) else ids
 	class(deltaX2) <- 'GOF'
 	deltaX2
 }

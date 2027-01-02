@@ -2,7 +2,8 @@
 #'
 #' Compute model predicted residuals for each variable using regression
 #' estimated factor scores. For exploratory models the variables are standardized first, so
-#' the residuals are in the correlation metric.
+#' the residuals are in the correlation metric. In lavaan models, observed variables without a
+#' measurement error term (e.g., observed predictors) have no residual and are omitted.
 #'
 #' @aliases obs.resid
 #' @param data matrix or data.frame
@@ -94,8 +95,10 @@ obs.resid <- function(data, model, ...)
 		ret$std_res <- eji
 	} else if(is(model, "semmod")){
         C <- cov(data)
-        vnames <- colnames(C)
         mod <- sem::sem(model, C, N, ...)
+        vnames <- rownames(mod$S)
+        C <- C[vnames, vnames]
+        data <- data[ ,vnames]
         scores <- sem::fscores(mod, data)
         ret$fascores <- scores
         lnames <- setdiff(colnames(mod$P), vnames)
@@ -113,16 +116,21 @@ obs.resid <- function(data, model, ...)
             stop('observed residuals only defined for continuous data')
         mod <- lavaan::sem(model, data=data, ...)
         C <- lavaan::lavTech(mod, 'sampstat')[[1L]]$cov
-        est <- lavaan::lavTech(mod, 'est')
+        est <- lavaan::lavInspect(mod, 'est')
         scores <- lavaan::predict(mod)
         ret$fascores <- scores
-        Lambda <- est$lambda
-        Theta <- est$theta
-        dat <- data[,lavaan::lavNames(mod, 'ov')]
-        e <- dat - scores %*% t(Lambda)
-        VAR <- Theta %*% solve(C) %*% Theta
-        eji <- t(solve(diag(sqrt(diag(VAR)))) %*% t(scale(e, scale = FALSE)))
-        colnames(eji) <- colnames(e) <- colnames(dat)
+        dat <- as.matrix(data[ ,lavaan::lavNames(mod, 'ov')])
+        # observed variables in the structural model are their own latent variable without error
+        observed <- setdiff(colnames(est$lambda), colnames(scores))
+        eta <- cbind(scores, dat[ ,observed, drop=FALSE])[ ,colnames(est$lambda), drop=FALSE]
+        Theta <- unclass(est$theta)
+        pick <- diag(Theta) > 0
+        if(!any(pick))
+            stop('model does not contain any latent variable indicators with measurement error')
+        e <- (dat - eta %*% t(unclass(est$lambda)))[ ,pick, drop=FALSE]
+        VAR <- (Theta %*% solve(C) %*% Theta)[pick, pick, drop=FALSE]
+        eji <- scale(e, scale = FALSE) %*% diag(1/sqrt(diag(VAR)), sum(pick))
+        colnames(eji) <- colnames(e)
         ret$res <- e
         ret$std_res <- eji
 	} else {
@@ -147,7 +155,9 @@ print.obs.resid <- function(x, restype = 'obs', ...)
 	stat <- c()
 	for(i in 1:length(x$id))
 		stat[i] <- x$std_res[i, ] %*% x$std_res[i, ]
-    if(restype == 'obs') return(stat)
+    names(stat) <- x$id
+    print(stat)
+    invisible(stat)
 }
 
 #' @rdname obs.resid

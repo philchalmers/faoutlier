@@ -70,7 +70,7 @@ print.robmah <- function(x, ncases = 10, digits = 5, ...)
     nstar[nstar == 4] <- "****"
     ret <- data.frame(mah=round(object$mah, digits), p=round(object$mah_p, digits), sig=nstar)
     ret <- ret[order(ret$mah, decreasing = TRUE), ]
-    ret <- ret[1:ncases, ]
+    ret <- head(ret, ncases)
     print(ret, quote = FALSE)
     invisible(ret)
 }
@@ -82,13 +82,13 @@ print.robmah <- function(x, ncases = 10, digits = 5, ...)
 #' @export
 plot.robmah <- function(x, y = NULL, type = 'xyplot', main, ...){
 	mah <- x$mah
-	N <- length(mah)
 	J <- x$J
     if(missing(main))
         main <- ifelse(type == 'qqplot', 'QQ plot', 'Robust MD')
     if(type == 'qqplot'){
-        dat <- data.frame(theoryQQ = qchisq(ppoints(N),df=J), mah=mah)
-        return(lattice::qqmath(~mah, data=dat, prepanel = prepanel.qqmathline, main = main,
+        dat <- data.frame(mah=mah)
+        return(lattice::qqmath(~mah, data=dat, distribution = function(p) qchisq(p, df=J),
+               prepanel = prepanel.qqmathline, main = main, xlab = 'Chi-square quantiles',
                panel = function(x, ...) {
                    panel.qqmathline(x, ...)
                    panel.qqmath(x, ...)

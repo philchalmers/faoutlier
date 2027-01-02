@@ -43,7 +43,8 @@ for each variable, respectively}
 \description{
 Compute model predicted residuals for each variable using regression
 estimated factor scores. For exploratory models the variables are standardized first, so
-the residuals are in the correlation metric.
+the residuals are in the correlation metric. In lavaan models, observed variables without a
+measurement error term (e.g., observed predictors) have no residual and are omitted.
 }
 \examples{
 

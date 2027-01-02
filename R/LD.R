@@ -20,7 +20,9 @@
 #'   If \code{class(model)} is a sem (semmod), or lavaan (character),
 #'   then a confirmatory approach is performed instead. Finally, if the model is defined with
 #'   \code{mirt::mirt.model()} then distances will be computed for categorical data with the
-#'   mirt package
+#'   mirt package. With incomplete data, sem models are fitted to the complete rows unless the model
+#'   contains intercepts and the full-information arguments of \code{sem::sem()} are supplied
+#'   (\code{na.action = na.pass, raw = TRUE, fixed.x = 'Intercept'})
 #' @param progress logical; display the progress of the computations in the console?
 #' @author Phil Chalmers \email{rphilip.chalmers@@gmail.com}
 #' @seealso
@@ -104,18 +106,16 @@ LD <- function(data, model, progress = TRUE, ...)
     }
     # the remaining functions fit the model without the case, and return the log-likelihood
     # of the complete sample at those estimates
-    f_sem <- function(ind, data, model, ...){
-        par <- sem::sem(model, data=data[-ind, ], ...)$coeff
+    f_sem <- function(ind, data, model, fiml, ...){
+        par <- sem_fit(model, data[-ind, ], fiml, ...)$coeff
         evaluate <- function(objective, model.description, ...){
             val <- objective(gradient=FALSE)$objective(par, model.description)
             list(par=par, criterion=as.numeric(val), iterations=NA, convergence=TRUE)
         }
-        refit <- function(..., optimizer, robust)
-            sem::sem(model, data=data, optimizer=evaluate, robust=FALSE, ...)
-        as.numeric(logLik(refit(...)))
+        as.numeric(logLik(sem_fit(model, data, fiml, optimizer=evaluate, ...)))
     }
-    f_lavaan <- function(ind, data, model, partable, ...){
-        sub <- lavaan::parTable(lavaan::sem(model, data=data[-ind, ], ...))
+    f_lavaan <- function(ind, data, model, partable, subtable, ...){
+        sub <- lavaan::parTable(lavaan_refit(model, subtable, data=data[-ind, ], ...))
         free <- partable$free > 0L
         partable$est[free] <- partable$start[free] <- sub$est[free]
         refit <- function(..., se, baseline, optim.method)
@@ -132,7 +132,7 @@ LD <- function(data, model, progress = TRUE, ...)
         mirt::extract.mirt(refit(...), 'logLik')
     }
 
-	rownames(data) <- 1:nrow(data)
+	ids <- case_names(data)
     index <- matrix(1L:nrow(data))
 	if(is.numeric(model)){
 	    if(any(is.na(data)))
@@ -142,17 +142,21 @@ LD <- function(data, model, progress = TRUE, ...)
 		LR <- myApply(index, MARGIN=1L, FUN=f_numeric, progress=progress,
 		              data=data, model=model, ...)
 	} else if(is(model, "semmod")){
-	    MLmod <- sem::sem(model, data=data, ...)
-        MLmod <- as.numeric(logLik(MLmod))
-	    LR <- myApply(index, MARGIN=1L, FUN=f_sem, progress=progress,
-	                  data=data, model=model, ...)
+	    setup <- sem_setup(data, ...)
+	    LR <- rep(NA_real_, nrow(data))
+	    data <- data[setup$keep, , drop=FALSE]
+	    MLmod <- as.numeric(logLik(sem_fit(model, data, setup$fiml, ...)))
+	    LR[setup$keep] <- myApply(matrix(seq_len(nrow(data))), MARGIN=1L, FUN=f_sem, progress=progress,
+	                              data=data, model=model, fiml=setup$fiml, ...)
+	    LR[!setup$keep] <- MLmod # not used in the model
 	} else if(is.character(model)){
         MLmod_full <- lavaan::sem(model, data=data, ...)
         MLmod <- as.numeric(lavaan::logLik(MLmod_full))
         if(is.na(MLmod))
             stop('The log-likelihood is not available for this lavaan estimator')
         LR <- myApply(index, MARGIN=1L, FUN=f_lavaan, progress=progress,
-                      data=data, model=model, partable=lavaan::parTable(MLmod_full), ...)
+                      data=data, model=model, partable=lavaan::parTable(MLmod_full),
+                      subtable=lavaan_table(MLmod_full), ...)
 	} else if(is(model, "mirt.model")){
         large <- MLmod_full <- mirt::mirt(data=data, model=model, large = 'return')
         index <- matrix(1L:length(large$Freq[[1L]]))
@@ -166,8 +170,7 @@ LD <- function(data, model, progress = TRUE, ...)
         stop('model class not supported')
     }
 	deltaX2 <- 2*(MLmod - LR)
-	if(!is(model, "mirt.model"))
-	    names(deltaX2) <- rownames(data)
+	names(deltaX2) <- if(is(model, "mirt.model")) seq_along(deltaX2) else ids
 	class(deltaX2) <- 'LD'
 	deltaX2
 }
